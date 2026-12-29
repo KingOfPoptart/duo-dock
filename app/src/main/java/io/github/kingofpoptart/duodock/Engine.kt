@@ -30,6 +30,11 @@ interface Device {
     fun panelsLit(): Boolean
     /** Gets stuck screens going again. All of them go dark for a few seconds, and the monitor comes back with [Engine.SAFE]. */
     fun revive()
+    /**
+     * True when Retroid's settings app isn't running. It crashes when it starts with a monitor connected, so after starting
+     * the device like that it stays down. Every reconnect gives it a chance to start.
+     */
+    fun firmwareAppDown(): Boolean
     /** Restarts Android's display service and with it all apps. */
     fun restartDisplays()
     /** Asks Android to switch without reconnecting. Only used when [canReconnect] is false. */
@@ -124,6 +129,8 @@ class Engine(private val device: Device, var config: Config = Config()) {
     /** What to go back to once the monitor works again. */
     private var afterRevive: Again? = null
     private var revivedAt = -AGAIN_MS
+    /** Only once, in case the app is down for another reason. */
+    private var appChecked = false
     /** True while the device's own screens may have to change when another app opens. */
     var remapped = false
         private set
@@ -183,6 +190,7 @@ class Engine(private val device: Device, var config: Config = Config()) {
                 revived = false
                 if (error == NO_PICTURE || error == DARK) error = null
             }
+            if (m != null && m.on) checkFirmwareApp(m)
             return
         }
         val from = silentSince ?: device.now.also { silentSince = it }
@@ -191,6 +199,14 @@ class Engine(private val device: Device, var config: Config = Config()) {
         if (revived || handsOff || !device.canReconnect) error = if (dark) DARK else NO_PICTURE
         else revive(if (dark) "One of the Duo's screens didn't turn on, so Duo Dock reset the screens."
             else "The Duo wasn't sending a picture to the monitor, so Duo Dock reconnected it.")
+    }
+
+    private fun checkFirmwareApp(m: Screen) {
+        if (appChecked || pending != null || !device.canReconnect || untouched(m.key) || device.now - since < SILENT_MS) return
+        appChecked = true
+        if (!device.firmwareAppDown()) return
+        notes = listOf("Retroid's settings app can't start with a monitor connected, so Duo Dock reconnected the monitor.")
+        again(m)
     }
 
     private fun revive(note: String) {

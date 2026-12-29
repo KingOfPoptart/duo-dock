@@ -175,6 +175,7 @@ object HelperMain {
                 plug(false)
                 waitFor { !monitorOn(it) }
                 SystemClock.sleep(1000)
+                startFirmwareApp()
                 sh("input", "keyevent", "KEYCODE_SLEEP")
                 SystemClock.sleep(3000)
                 fixFormat(Engine.SAFE)
@@ -196,6 +197,22 @@ object HelperMain {
                 Hidden.setProp("$DP.fps", "${Math.round(m.hz)}")
             }
             Hidden.setProp("$DP.select", if (m != null) "1" else "0")
+        }
+
+        private const val FIRMWARE_APP = "com.rp.settings"
+        private val hasFirmwareApp by lazy { trying("pm path $FIRMWARE_APP").isNotBlank() }
+        /** While it keeps crashing, there is a new process every time, or an old one behind Android's message. */
+        override fun firmwareAppDown(): Boolean {
+            if (!hasFirmwareApp) return false
+            val pid = trying("pidof $FIRMWARE_APP").trim()
+            SystemClock.sleep(400)
+            return pid.isEmpty() || trying("pidof $FIRMWARE_APP").trim() != pid || Hidden.crashed(FIRMWARE_APP)
+        }
+        /** A request for its provider starts it, even after Android gave up on it. */
+        private fun startFirmwareApp() {
+            if (!firmwareAppDown()) return
+            try { Hidden.startProvider("com.ro.settings") } catch (e: Exception) { log(e) }
+            repeat(5) { if (!firmwareAppDown()) return }
         }
 
         override fun restartDisplays() {
@@ -239,7 +256,7 @@ object HelperMain {
         }
 
         private fun cycle(between: () -> Unit) {
-            try { plug(false); between(); SystemClock.sleep(1000) } finally { plug(true) }
+            try { plug(false); between(); SystemClock.sleep(1000); startFirmwareApp() } finally { plug(true) }
             waitFor(::monitorOn)
         }
 
@@ -283,6 +300,8 @@ object HelperMain {
 
         private fun stopEdges() { edges?.close(); edges = null }
 
+        /** For commands that may fail. */
+        private fun trying(cmd: String) = sh("sh", "-c", "$cmd 2>/dev/null; true")
         private fun sh(vararg cmd: String): String {
             val p = ProcessBuilder(*cmd).redirectErrorStream(true).start()
             val out = p.inputStream.bufferedReader().readText()

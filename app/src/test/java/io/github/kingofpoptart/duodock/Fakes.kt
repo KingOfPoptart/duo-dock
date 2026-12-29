@@ -118,12 +118,17 @@ class FakeDuo(override val canReconnect: Boolean = true, private val liveSwitch:
     override fun panelsLit() = !panelDark
     /** A format that gets the driver stuck. */
     var jams: Mode? = null
+    /** Retroid's settings app crashed at startup. */
+    var appDown = false
+    var appStarts = true
+    override fun firmwareAppDown() = appDown
     var restarts = 0
     override fun restartDisplays() { restarts++ }
     override fun revive() { revives++; now += 9000; if (reviveHelps) { stuck = false; panelDark = false }; if (monitor != null) { output = Engine.SAFE; replug() } }
     override fun reconnect(m: Mode?, bottomOff: Boolean) {
         check(canReconnect)
         reconnects++
+        if (appStarts) appDown = false
         now += 4000
         output = m
         dropped?.let { dropped = null; plug(it) }

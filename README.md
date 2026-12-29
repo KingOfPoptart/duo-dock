@@ -55,6 +55,10 @@ With some adapters the Duo compresses the picture for the monitor, using hardwar
 2. **Reset screens** puts the Duo to sleep for a few seconds, starts the monitor at 1080p, and then returns to your resolution.
 3. **Restart display service** restarts Android without restarting the device. It closes all apps, so save your game first.
 
+## If "Handheld settings keeps stopping" appears
+
+Retroid's settings app crashes when it starts while a monitor is connected, for example after starting the Duo with the monitor connected. Duo Dock notices this and briefly disconnects the monitor in software so that the app can start. The message can still appear once before that. You can close it.
+
 The readings below the buttons show what is really sent: resolution, bits per pixel (bpp), the speed of the connection, and which of the Duo's screens are on. The Duo chooses the bits per pixel itself.
 
 ## Install

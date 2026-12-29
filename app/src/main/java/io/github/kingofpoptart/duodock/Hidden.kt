@@ -168,7 +168,21 @@ object Hidden {
 
     fun SurfaceControl.Transaction.move(sc: SurfaceControl, x: Float, y: Float) { call(this, "setPosition", sc, x, y) }
 
+    /** True while Android shows that [process] keeps stopping. */
+    fun crashed(process: String): Boolean {
+        val am = static("android.app.ActivityManager", "getService")!!
+        return (call(am, "getProcessesInErrorState") as List<*>?).orEmpty().any { field(it!!, "processName") == process }
+    }
+
     // --- Provider call without an application context ---
+
+    /** Starts the app behind a provider. */
+    fun startProvider(authority: String) {
+        val am = static("android.app.ActivityManager", "getService")!!
+        val token: IBinder = Binder()
+        call(am, "getContentProviderExternal", authority, 0, token, "duodock") ?: return
+        call(am, "removeContentProviderExternalAsUser", authority, token, 0)
+    }
 
     fun callProvider(authority: String, method: String, extras: Bundle): Bundle? {
         val am = static("android.app.ActivityManager", "getService")!!

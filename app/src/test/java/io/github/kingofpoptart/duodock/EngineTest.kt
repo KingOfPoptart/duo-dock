@@ -243,6 +243,23 @@ class EngineTest {
         assertNoErrors(d, e)
     }
 
+    @Test fun startsRetroidsSettingsApp() {
+        for (starts in listOf(true, false)) {
+            val d = FakeDuo(output = fhd)
+            d.appDown = true; d.appStarts = starts
+            d.plug(desk)
+            val e = Engine(d); e.run(d, 60_000)
+            assertEquals("only once", 1, d.reconnects)
+            assertEquals(!starts, d.appDown)
+            assertTrue(fhd.sameAs(d.currentMode))
+            assertNoErrors(d, e)
+        }
+        val d = FakeDuo(output = fhd)
+        d.appDown = true; d.plug(desk)
+        val e = Engine(d, Config(stock = true)); e.run(d, 60_000)
+        assertEquals("left alone after restoring the defaults", 0, d.reconnects)
+    }
+
     @Test fun troubleshootingButtons() {
         val d = FakeDuo(output = fhd)
         val e = Engine(d)
