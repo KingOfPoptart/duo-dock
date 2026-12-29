@@ -218,7 +218,9 @@ class Engine(private val device: Device, var config: Config = Config()) {
             p.at = device.now + CONFIRM_MS
         } else {
             undo()
-            error = "This monitor, hub or cable can't do ${wanted.width} × ${wanted.height} at ${Math.round(wanted.hz)} Hz."
+            // With 4K the Duo's display driver can refuse too, whatever the hub and monitor support.
+            error = "Couldn't switch to ${wanted.width} × ${wanted.height} at ${Math.round(wanted.hz)} Hz. " +
+                "The Duo, the hub, the cable or the monitor doesn't support it."
         }
     }
 
