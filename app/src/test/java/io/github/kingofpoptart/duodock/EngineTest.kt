@@ -196,6 +196,75 @@ class EngineTest {
         assertNoErrors(d, e)
     }
 
+    @Test fun bringsADarkDuoScreenBack() {
+        for (docked in listOf(true, false)) {
+            val d = FakeDuo(output = fhd)
+            val e = Engine(d)
+            if (docked) d.plug(desk)
+            e.run(d, 3000)
+            d.panelDark = true; e.run(d, 1400)
+            assertEquals("may just be waking up", 0, d.revives)
+            e.run(d, 15_000)
+            assertEquals(1, d.revives)
+            assertTrue(d.panelsLit())
+            assertNoErrors(d, e)
+            d.reviveHelps = false; d.panelDark = true; e.run(d, 60_000)
+            assertEquals("the screens don't keep going dark", 2, d.revives)
+            assertEquals(Engine.DARK, e.error)
+        }
+    }
+
+    @Test fun goesBackToTheChosenResolutionAfterARepair() {
+        for (chosen in listOf(m(1280, 720, 60), null)) {
+            val d = FakeDuo(output = chosen)
+            val e = Engine(d)
+            d.plug(desk); e.run(d, 3000)
+            if (chosen != null) { e.change("desk", Profile(mode = chosen)); e.run(d, 4000); e.confirm() }
+            val before = d.currentMode!!
+            d.stuck = true; e.run(d, 20_000)
+            assertEquals(1, d.revives)
+            assertTrue(d.sending() && before.sameAs(d.currentMode))
+            assertEquals(chosen, e.config.profiles["desk"]?.mode)
+            assertEquals("adaptive stays adaptive", chosen == null, d.firmwareMode() == null)
+            assertNoErrors(d, e)
+        }
+    }
+
+    @Test fun staysOnTheSafeResolutionWhenTheChosenOneJamsTheDriver() {
+        val d = FakeDuo(output = fhd)
+        val e = Engine(d)
+        d.plug(desk); e.run(d, 3000)
+        e.change("desk", Profile(mode = m(1280, 720, 60))); e.run(d, 4000); e.confirm()
+        d.jams = m(1280, 720, 60)
+        d.stuck = true; e.run(d, 120_000)
+        assertEquals("doesn't keep trying", 2, d.revives)
+        assertTrue(d.sending() && fhd.sameAs(d.currentMode))
+        assertTrue(fhd.sameAs(e.config.profiles["desk"]!!.mode))
+        assertNoErrors(d, e)
+    }
+
+    @Test fun troubleshootingButtons() {
+        val d = FakeDuo(output = fhd)
+        val e = Engine(d)
+        d.plug(desk); e.run(d, 3000)
+        e.reconnectMonitor(); e.run(d, 9000)
+        assertEquals(1, d.reconnects)
+        assertTrue(fhd.sameAs(d.currentMode))
+        e.resetScreens(); e.run(d, 9000)
+        assertEquals(1, d.revives)
+        e.restartDisplays()
+        assertEquals(1, d.restarts)
+        assertNoErrors(d, e)
+    }
+
+    @Test fun readsTheDriver() {
+        val l = Link.parse("\tstate=0x100\n\tlink_rate=810000\n\tnum_lanes=2\n\tresolution=2560x1440@120Hz\n\tpclock=497750KHz\n\tbpp=30\n\tlane_count=2\n")!!
+        assertEquals(Link("2560x1440@120Hz", 2, 6_480_000, 497_750, 30), l)
+        assertTrue(l.compressed)
+        assertTrue(!l.copy(bpp = 24).compressed)
+        assertEquals(null, Link.parse("nothing"))
+    }
+
     @Test fun resolutionWithoutAPictureIsNotOfferedToKeep() {
         val d = FakeDuo(output = fhd)
         val e = Engine(d)

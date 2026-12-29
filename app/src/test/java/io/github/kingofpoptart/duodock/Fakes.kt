@@ -80,6 +80,7 @@ class FakeDuo(override val canReconnect: Boolean = true, private val liveSwitch:
         rotation = 0
         mode = offered().find { output != null && it.sameAs(output) }
             ?: offered().find { it.width == output?.width && it.height == output?.height } ?: m.adaptive
+        if (jams?.sameAs(mode) == true) stuck = true
         if (output != null && flaky > 0) { flaky--; mode = mode!!.copy(hz = 50f) }
     }
 
@@ -112,7 +113,14 @@ class FakeDuo(override val canReconnect: Boolean = true, private val liveSwitch:
     override fun sending() = !stuck
     var revives = 0
     var reviveHelps = true
-    override fun revive() { revives++; now += 9000; if (reviveHelps) stuck = false; replug() }
+    /** The driver left a built-in screen off. */
+    var panelDark = false
+    override fun panelsLit() = !panelDark
+    /** A format that gets the driver stuck. */
+    var jams: Mode? = null
+    var restarts = 0
+    override fun restartDisplays() { restarts++ }
+    override fun revive() { revives++; now += 9000; if (reviveHelps) { stuck = false; panelDark = false }; if (monitor != null) { output = Engine.SAFE; replug() } }
     override fun reconnect(m: Mode?, bottomOff: Boolean) {
         check(canReconnect)
         reconnects++

@@ -16,4 +16,10 @@ interface IHelper {
     void setLidSleep(boolean on) = 10;
     void turnOnBottom() = 11;
     void setMatchRate(boolean on) = 12;
+    void reconnectMonitor() = 13;
+    void resetScreens() = 14;
+    /** Closes all apps. */
+    void restartDisplays() = 15;
+    /** Readings from the display driver, as text. */
+    String getDriver() = 16;
 }

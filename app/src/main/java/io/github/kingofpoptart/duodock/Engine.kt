@@ -26,8 +26,12 @@ interface Device {
      * stuck like that.
      */
     fun sending(): Boolean
-    /** Gets a stuck monitor going again. The device's own screens go dark for a few seconds. */
+    /** False when a built-in screen that Android considers on is switched off in the display driver. */
+    fun panelsLit(): Boolean
+    /** Gets stuck screens going again. All of them go dark for a few seconds, and the monitor comes back with [Engine.SAFE]. */
     fun revive()
+    /** Restarts Android's display service and with it all apps. */
+    fun restartDisplays()
     /** Asks Android to switch without reconnecting. Only used when [canReconnect] is false. */
     fun preferMode(s: Screen, m: Mode?)
     fun rotate(s: Screen, rotation: Int)
@@ -82,6 +86,14 @@ class Engine(private val device: Device, var config: Config = Config()) {
         /** Right after connecting or waking up, the picture takes a moment. */
         const val SILENT_MS = 4000L
         const val NO_PICTURE = "The Duo isn't sending a picture to the monitor. Tap Auto fix to try again."
+        const val DARK = "One of the Duo's screens didn't turn on. Try Restart display service under Options, Troubleshooting."
+        /**
+         * The display driver compresses anything bigger while the device's screens are off, with hardware the top screen
+         * needs. Once a monitor came up without compression, other formats work too.
+         */
+        val SAFE = Mode(1920, 1080, 60f)
+        /** Getting stuck again this soon after a repair is no coincidence. */
+        const val AGAIN_MS = 60_000L
         /** What Retroid's own 60 Hz switch stores. */
         const val RATE_60 = "60.0,60.0"
     }
@@ -108,6 +120,10 @@ class Engine(private val device: Device, var config: Config = Config()) {
     private var silentSince: Long? = null
     /** Tried by itself only once until there is a picture again, because it turns the screens off. */
     private var revived = false
+    private class Again(val mode: Mode?, val failed: Boolean)
+    /** What to go back to once the monitor works again. */
+    private var afterRevive: Again? = null
+    private var revivedAt = -AGAIN_MS
     /** True while the device's own screens may have to change when another app opens. */
     var remapped = false
         private set
@@ -159,30 +175,60 @@ class Engine(private val device: Device, var config: Config = Config()) {
     }
 
     private fun watchOutput(m: Screen?) {
-        val silent = m != null && settled && m.on && device.screens().any { !it.external && it.on } && !device.sending()
-        if (!silent) {
+        if (m != null && !settled || device.screens().none { !it.external && it.on }) { silentSince = null; return }
+        val dark = !device.panelsLit()
+        if (!dark && (m == null || !m.on || device.sending())) {
             silentSince = null
-            if (m != null && settled && device.sending()) {
+            if (m == null || m.on) {
                 revived = false
-                if (error == NO_PICTURE) error = null
+                if (error == NO_PICTURE || error == DARK) error = null
             }
             return
         }
         val from = silentSince ?: device.now.also { silentSince = it }
         if (device.now - from < SILENT_MS) return
-        if (revived || pending != null || untouched(m!!.key)) error = NO_PICTURE else revive()
+        val handsOff = if (m == null) config.stock else pending != null || untouched(m.key)
+        if (revived || handsOff || !device.canReconnect) error = if (dark) DARK else NO_PICTURE
+        else revive(if (dark) "One of the Duo's screens didn't turn on, so Duo Dock reset the screens."
+            else "The Duo wasn't sending a picture to the monitor, so Duo Dock reconnected it.")
     }
 
-    private fun revive() {
+    private fun revive(note: String) {
         revived = true
         silentSince = null
-        ownReconnect = true
+        ownReconnect = monitor() != null
         settled = false
         error = null
-        notes = listOf("The Duo wasn't sending a picture to the monitor, so Duo Dock reconnected it.")
+        notes = listOf(note)
+        val m = monitor()
+        if (m != null) afterRevive = Again(profile(m.key).mode ?: device.firmwareMode(), device.now - revivedAt < AGAIN_MS)
         publish()
         device.clear()
         device.revive()
+        revivedAt = device.now
+    }
+
+    fun resetScreens() = guard { if (device.canReconnect) revive("The screens were reset.") }
+
+    fun reconnectMonitor() = guard {
+        if (!device.canReconnect) return@guard
+        error = null
+        notes = listOf("The monitor was reconnected.")
+        again(monitor())
+    }
+
+    /** Connects again with the same format. */
+    private fun again(m: Screen?) {
+        val mode = m?.let { profile(it.key).mode } ?: device.firmwareMode()
+        tries = 0
+        if (m != null) switch(m, mode) else device.reconnect(mode, AutoFix.needsBottomOff(mode))
+    }
+
+    fun restartDisplays() = guard {
+        if (!device.canReconnect) return@guard
+        restoreRate()
+        device.clear()
+        device.restartDisplays()
     }
 
     /** With 120 Hz on the device and 60 on the monitor, 3DS games only reach 54 of 60 frames per second and stutter. */
@@ -225,6 +271,18 @@ class Engine(private val device: Device, var config: Config = Config()) {
         val own = ownReconnect
         ownReconnect = false
         if (!own) tries = 0
+        val back = afterRevive
+        afterRevive = null
+        if (own && back != null && back.mode?.sameAs(m.mode) != true && device.sending()) {
+            revived = false
+            if (!back.failed) {
+                tries = 0
+                return switch(m, back.mode)
+            }
+            // It was this format that got the driver stuck.
+            store(m.key, profile(m.key).copy(mode = m.mode))
+            notes = notes + "The resolution stays at ${m.mode?.width} × ${m.mode?.height}, because the previous one failed twice."
+        }
         if (untouched(m.key) || !own && !config.autoApply) return
         val p = profile(m.key)
         // Reconnecting again and again for a format that is not offered can leave the display driver stuck.
@@ -301,7 +359,8 @@ class Engine(private val device: Device, var config: Config = Config()) {
 
     fun autoFix() = guard {
         val m = monitor() ?: return@guard
-        if (settled && !device.sending()) return@guard revive()
+        if (settled && !device.sending()) return@guard revive("The Duo wasn't sending a picture to the monitor, so Duo Dock reconnected it.")
+        if (!device.panelsLit()) return@guard revive("One of the Duo's screens didn't turn on, so Duo Dock reset the screens.")
         // With 4K the bottom screen has to stay off.
         val woke = bottom()?.takeIf { it.on }?.let { b -> runCatching { device.wake(b) }.onFailure(device::log).getOrDefault(false) } ?: false
         edid = edid ?: device.edid()
@@ -429,7 +488,7 @@ class Engine(private val device: Device, var config: Config = Config()) {
         val screens = device.screens()
         val m = screens.firstOrNull { it.external }
         val o = JSONObject().put("config", config.toJson()).put("builtIn", screens.count { !it.external })
-            .put("error", error ?: JSONObject.NULL).put("notes", JSONArray(notes))
+            .put("canReconnect", device.canReconnect).put("error", error ?: JSONObject.NULL).put("notes", JSONArray(notes))
         if (m != null) {
             val e = edid
             val modes = (if (device.canReconnect) AutoFix.hidden(m, e) else emptyList()) + m.modes

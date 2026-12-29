@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -63,7 +64,7 @@ class MainActivity : ComponentActivity() {
 private data class Monitor(val key: String, val name: String, val wants: Mode?, val mode: Mode?, val modes: List<Mode>)
 private data class State(
     val config: Config, val monitor: Monitor?, val builtIn: Int, val stage: Engine.Stage?, val seconds: Int,
-    val notes: List<String>, val error: String?,
+    val notes: List<String>, val error: String?, val canReconnect: Boolean,
 )
 
 private fun parse(s: String): State? = runCatching {
@@ -76,7 +77,8 @@ private fun parse(s: String): State? = runCatching {
     val notes = o.getJSONArray("notes")
     State(Config.parse(o.getJSONObject("config").toString()), m, o.getInt("builtIn"),
         Engine.Stage.entries.find { it.name == o.optString("stage") }, o.optInt("seconds"),
-        (0 until notes.length()).map(notes::getString), if (o.isNull("error")) null else o.getString("error"))
+        (0 until notes.length()).map(notes::getString), if (o.isNull("error")) null else o.getString("error"),
+        o.optBoolean("canReconnect"))
 }.getOrNull()
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -262,6 +264,34 @@ private fun Options(s: State, send: ((IHelper) -> Unit) -> Unit) {
     }
     if (s.builtIn > 1) OutlinedButton({ send { it.turnOnBottom() } }) { Text("Turn on bottom screen") }
     RestoreDefaults { send { it.restoreDefaults() } }
+    if (s.canReconnect) Troubleshooting(s, send)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Troubleshooting(s: State, send: ((IHelper) -> Unit) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    TextButton({ open = !open }) { Text(if (open) "Hide troubleshooting" else "Troubleshooting") }
+    if (!open) return
+    var asking by remember { mutableStateOf(false) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton({ send { it.reconnectMonitor() } }) { Text("Reconnect monitor") }
+        OutlinedButton({ send { it.resetScreens() } }) { Text("Reset screens") }
+        OutlinedButton({ asking = true }) { Text("Restart display service") }
+    }
+    Hint("Reset screens turns every screen off and on again, which takes about 20 seconds.")
+    var driver by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { while (true) { driver = runCatching { HelperClient.helper?.driver }.getOrNull().orEmpty(); delay(1500) } }
+    }
+    SelectionContainer { Text(driver, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Restart display service?") },
+        text = { Text("All apps close, so save your game first. The screens go dark for up to a minute. Wireless debugging may turn off.") },
+        confirmButton = { Button({ asking = false; send { it.restartDisplays() } }) { Text("Restart") } },
+        dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+    )
 }
 
 @Composable

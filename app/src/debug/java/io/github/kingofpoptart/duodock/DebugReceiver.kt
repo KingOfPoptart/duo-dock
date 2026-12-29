@@ -25,6 +25,10 @@ class DebugReceiver : BroadcastReceiver() {
                     "lid" -> h.setLidSleep(true)
                     "nolid" -> h.setLidSleep(false)
                     "bottom" -> h.turnOnBottom()
+                    "reconnect" -> h.reconnectMonitor()
+                    "resetscreens" -> h.resetScreens()
+                    "restart" -> h.restartDisplays()
+                    "driver" -> { result.resultData = h.driver; result.finish(); return@thread }
                     "rate" -> h.setMatchRate(true)
                     "norate" -> h.setMatchRate(false)
                     "noauto" -> h.setAutoApply(false)

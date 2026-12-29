@@ -41,7 +41,8 @@ object HelperMain {
         engine = Engine(AndroidDevice)
         Log.e(TAG, "helper started, uid=${Process.myUid()}")
         lastPing = ping.lastModified()
-        attach()?.let { engine.config = Config.parse(it) }
+        // While Android is still starting, the app may not answer yet.
+        for (i in 1..10) { engine.config = Config.parse(attach() ?: run { SystemClock.sleep(2000); null } ?: continue); break }
         AndroidDevice.recoverPort()
         handler.post(::tick)
         Looper.loop()
@@ -62,6 +63,14 @@ object HelperMain {
         if (p != lastPing) { lastPing = p; attach() }
         engine.tick()
         handler.postDelayed(::tick, if (engine.remapped) FAST_TICK_MS else TICK_MS)
+    }
+
+    /** Android restarted without the device, so this process has lost its connections to it. */
+    private fun relaunch(first: String = ""): Nothing {
+        ProcessBuilder("setsid", "sh", "-c", "$first sleep 8; until [ \"$(getprop init.svc.bootanim)\" = stopped ]; do sleep 1; done; " +
+            "for i in $(seq 60); do [ -f ${ping.parent}/start.sh ] && break; sleep 1; done; sleep 3; sh ${ping.parent}/start.sh").start()
+        SystemClock.sleep(500)
+        exitProcess(0)
     }
 
     private fun stop() { AndroidDevice.clear(); runCatching { engine.restoreRate() }; runCatching { AndroidDevice.routeAudio(Audio.AUTO) }; exitProcess(0) }
@@ -88,6 +97,10 @@ object HelperMain {
         override fun setLidSleep(on: Boolean) = post { engine.setLidSleep(on) }
         override fun setMatchRate(on: Boolean) = post { engine.setMatchRate(on) }
         override fun turnOnBottom() = post { engine.turnOnBottom() }
+        override fun reconnectMonitor() = post { engine.reconnectMonitor() }
+        override fun resetScreens() = post { engine.resetScreens() }
+        override fun restartDisplays() = post { engine.restartDisplays() }
+        override fun getDriver(): String { check(); return AndroidDevice.driver() }
         override fun restoreDefaults() = post { engine.restoreDefaults() }
         override fun stop() = post { HelperMain.stop() }
     }
@@ -127,10 +140,36 @@ object HelperMain {
 
         override fun sending() = runCatching { File(port, "enabled").readText().trim() != "disabled" }.getOrDefault(true)
 
-        /**
-         * The driver gives the display hardware to the built-in screens first, and what is left does not always suit the
-         * monitor. Connecting it while they are asleep lets it choose first.
-         */
+        override fun panelsLit(): Boolean {
+            val lit = screens().filter { !it.external }.withIndex().none { (i, s) ->
+                s.on && runCatching { File(port!!.parentFile, "${port!!.name.substringBefore('-')}-DSI-${i + 1}/dpms").readText().trim() == "Off" }.getOrDefault(false)
+            }
+            return lit || lidClosed()
+        }
+
+        private const val DRIVER = "/sys/kernel/debug/drm_dp"
+        private fun link(): Link? = runCatching {
+            if (!sending()) return null // the file keeps the last connection
+            val b = ByteArray(4096)
+            Link.parse(File("$DRIVER/dp_debug").inputStream().use { String(b, 0, it.read(b).coerceAtLeast(0)) })
+        }.getOrNull()
+
+        /** For people looking for the cause of a problem. */
+        fun driver(): String {
+            val dir = port?.parentFile ?: return "Not available"
+            val card = port!!.name.substringBefore('-')
+            fun read(f: String) = runCatching { File(dir, f).readText().trim() }.getOrDefault("?")
+            val l = link()
+            return listOf(
+                "Monitor: ${read("${port!!.name}/status")}, output ${read("${port!!.name}/enabled")}",
+                if (l == null) "Signal: none" else "Signal: ${l.resolution}, ${l.bpp} bpp" + if (l.compressed) ", compressed" else "",
+                if (l == null) "Cable: not in use" else "Cable: ${l.lanes} lanes, ${"%.1f".format(java.util.Locale.ROOT, l.lanes * l.laneKbit / 1e6)} Gbit/s, " +
+                    "needs ${"%.1f".format(java.util.Locale.ROOT, l.clockKhz * l.bpp / 1e6)}",
+                "Duo screens: top ${read("$card-DSI-1/dpms")}, bottom ${read("$card-DSI-2/dpms")}",
+            ).joinToString("\n")
+        }
+
+        /** The format matters, see [Engine.SAFE], and so does connecting while the built-in screens hold no hardware. */
         override fun revive() {
             try {
                 plug(false)
@@ -138,13 +177,29 @@ object HelperMain {
                 SystemClock.sleep(1000)
                 sh("input", "keyevent", "KEYCODE_SLEEP")
                 SystemClock.sleep(3000)
+                fixFormat(Engine.SAFE)
+                bottomOffWithMonitor(false)
                 plug(true)
                 SystemClock.sleep(4000)
             } finally {
                 plug(true)
                 sh("input", "keyevent", "KEYCODE_WAKEUP")
             }
-            waitFor(::monitorOn)
+            SystemClock.sleep(1500)
+            waitFor { monitorOn(it) && panelsLit() }
+        }
+
+        private fun fixFormat(m: Mode?) {
+            if (m != null) {
+                Hidden.setProp("$DP.hdisplay", "${m.width}")
+                Hidden.setProp("$DP.vdisplay", "${m.height}")
+                Hidden.setProp("$DP.fps", "${Math.round(m.hz)}")
+            }
+            Hidden.setProp("$DP.select", if (m != null) "1" else "0")
+        }
+
+        override fun restartDisplays() {
+            relaunch("echo off > $port/status; sleep 1; setprop ctl.restart vendor.qti.hardware.display.composer;")
         }
 
         private fun waitFor(what: (List<Screen>) -> Boolean): Boolean {
@@ -155,12 +210,7 @@ object HelperMain {
         private fun monitorOn(l: List<Screen>) = l.any { it.external }
 
         override fun reconnect(m: Mode?, bottomOff: Boolean) {
-            if (m != null) {
-                Hidden.setProp("$DP.hdisplay", "${m.width}")
-                Hidden.setProp("$DP.vdisplay", "${m.height}")
-                Hidden.setProp("$DP.fps", "${Math.round(m.hz)}")
-            }
-            Hidden.setProp("$DP.select", if (m != null) "1" else "0")
+            fixFormat(m)
             if (!monitorOn(screens())) {
                 bottomOffWithMonitor(bottomOff)
                 plug(true)
@@ -269,8 +319,9 @@ object HelperMain {
             val want = if (on) "1" else "0"
             if (sh("cmd", "settings", "get", "global", LID).trim() != want) sh("cmd", "settings", "put", "global", LID, want)
         }
+        private fun lidClosed() = "mLidState=LID_CLOSED" in sh("dumpsys", "window", "displays")
         override fun sleepIfLidClosed() {
-            if ("mLidState=LID_CLOSED" in sh("dumpsys", "window", "displays")) sh("input", "keyevent", "KEYCODE_SLEEP")
+            if (lidClosed()) sh("input", "keyevent", "KEYCODE_SLEEP")
         }
         override var refreshRate: String
             get() = RATES.joinToString(",") { sh("cmd", "settings", "get", "system", it).trim() }
@@ -307,6 +358,9 @@ object HelperMain {
         override fun save(c: Config) {
             callApp(HelperProvider.SAVE, Bundle().apply { putString("config", c.toJson().toString()) })
         }
-        override fun log(e: Throwable) { Log.e(TAG, "engine", e) }
+        override fun log(e: Throwable) {
+            Log.e(TAG, "engine", e)
+            if (generateSequence(e) { it.cause }.any { it.javaClass.simpleName.startsWith("DeadSystem") }) relaunch()
+        }
     }
 }
