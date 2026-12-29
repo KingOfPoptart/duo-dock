@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -35,7 +34,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.math.abs
 
-private enum class Tab(val label: String) { SCREENS("Screens"), PICTURE("Picture"), SOUND("Sound"), OPTIONS("Options") }
+private enum class Tab(val label: String) { SCREENS("Screens"), PICTURE("Picture"), SOUND("Sound"), OPTIONS("Options"), TROUBLESHOOTING("Troubleshooting") }
 
 class MainActivity : ComponentActivity() {
     private val tab = mutableStateOf(Tab.SCREENS)
@@ -130,6 +129,7 @@ private fun App(tab: Tab, setTab: (Tab) -> Unit) {
             s.error?.let { Text("Something didn't work: $it", color = MaterialTheme.colorScheme.error) }
             Notes(s.notes)
             if (tab == Tab.OPTIONS) Options(s, ::send)
+            else if (tab == Tab.TROUBLESHOOTING) Troubleshooting(s, ::send)
             else if (m == null) Text("Plug in a USB-C hub or cable with a TV or monitor to change its settings.")
             else {
                 val p = s.config.profiles[m.key] ?: Profile()
@@ -264,15 +264,12 @@ private fun Options(s: State, send: ((IHelper) -> Unit) -> Unit) {
     }
     if (s.builtIn > 1) OutlinedButton({ send { it.turnOnBottom() } }) { Text("Turn on bottom screen") }
     RestoreDefaults { send { it.restoreDefaults() } }
-    if (s.canReconnect) Troubleshooting(s, send)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Troubleshooting(s: State, send: ((IHelper) -> Unit) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    TextButton({ open = !open }) { Text(if (open) "Hide troubleshooting" else "Troubleshooting") }
-    if (!open) return
+    if (!s.canReconnect) return Text("These tools need the Retroid/AYN system service, which this device doesn't have.")
     var asking by remember { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton({ send { it.reconnectMonitor() } }) { Text("Reconnect monitor") }

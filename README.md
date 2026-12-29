@@ -19,7 +19,7 @@ Four presets, or choose the picture for each screen yourself. "Top" and "Touch" 
 - **Lid:** with a monitor, the Duo stays awake when you close the lid, so you can keep playing. An option makes it sleep instead. Unplugging the monitor while the lid is closed puts it to sleep.
 - **Turn on bottom screen**, for when it went dark, with or without a monitor. If an app only shows black there, this goes to its home screen.
 - **Restore default display settings:** forgets everything and hands the monitor back to the device's own automatic choice.
-- **Troubleshooting:** the Options tab can reconnect the monitor, reset all screens and restart Android's display service, and shows what the display driver really sends.
+- **Troubleshooting:** a tab with buttons to reconnect the monitor, reset all screens or restart Android's display service, and live readings of what the display driver really sends.
 
 <details>
 <summary>More screenshots</summary>

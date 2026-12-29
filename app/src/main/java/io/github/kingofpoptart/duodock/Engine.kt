@@ -86,7 +86,7 @@ class Engine(private val device: Device, var config: Config = Config()) {
         /** Right after connecting or waking up, the picture takes a moment. */
         const val SILENT_MS = 4000L
         const val NO_PICTURE = "The Duo isn't sending a picture to the monitor. Tap Auto fix to try again."
-        const val DARK = "One of the Duo's screens didn't turn on. Try Restart display service under Options, Troubleshooting."
+        const val DARK = "One of the Duo's screens didn't turn on. Try Restart display service in the Troubleshooting tab."
         /**
          * The display driver compresses anything bigger while the device's screens are off, with hardware the top screen
          * needs. Once a monitor came up without compression, other formats work too.
