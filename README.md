@@ -8,7 +8,7 @@ Four presets, or choose the picture for each screen yourself. "Top" and "Touch" 
 
 ![Mirror, Both on monitor, Monitor + touch screen and Monitor only](docs/layouts.svg)
 
-- **Auto fix:** reads what the monitor asks for, compares it with what it is getting, and corrects sideways, stretched or low-resolution pictures. It also turns a dark bottom screen back on. If the Duo sends no picture at all, it reconnects the monitor, which makes the Duo's screens go dark for about 10 seconds. Duo Dock also does that by itself, once.
+- **Auto fix:** reads what the monitor asks for, compares it with what it is getting, and corrects sideways, stretched or low-resolution pictures. It also turns a dark bottom screen back on. If the monitor gets no picture at all, or one of the Duo's screens doesn't turn on, it resets all screens, which takes about 15 seconds. Duo Dock also does that by itself.
 - **What to show where:** the monitor shows the top screen, the bottom screen or both (side by side, stacked, or one in the corner). Each Duo screen can show its own picture, the other screen's picture or nothing. For a 3DS game that can be the top screen on the monitor, the touch screen on the Duo's upper screen, and the lower screen blank. Touch follows the picture.
 - **3DS bottom screen:** Azahar and other Citra-based emulators move it to the monitor when one is connected. Duo Dock brings it back to the Duo.
 - **Sound** on the monitor or on the Duo's speakers or headphones.
@@ -19,7 +19,7 @@ Four presets, or choose the picture for each screen yourself. "Top" and "Touch" 
 - **Lid:** with a monitor, the Duo stays awake when you close the lid, so you can keep playing. An option makes it sleep instead. Unplugging the monitor while the lid is closed puts it to sleep.
 - **Turn on bottom screen**, for when it went dark, with or without a monitor. If an app only shows black there, this goes to its home screen.
 - **Restore default display settings:** forgets everything and hands the monitor back to the device's own automatic choice.
-- **Troubleshooting:** a tab with buttons to reconnect the monitor, reset all screens or restart Android's display service, and live readings of what the display driver really sends.
+- **Troubleshooting:** buttons to reconnect the monitor, reset all screens or restart Android's display service, and live readings from the display driver.
 
 <details>
 <summary>More screenshots</summary>
@@ -27,6 +27,7 @@ Four presets, or choose the picture for each screen yourself. "Top" and "Touch" 
 ![Picture tab: resolution, refresh rate, rotation and fit](docs/picture.png)
 ![Sound tab](docs/sound.png)
 ![Options tab](docs/options.png)
+![Troubleshooting tab: repair buttons and driver readings](docs/troubleshooting.png)
 
 </details>
 
@@ -45,6 +46,16 @@ The Duo's own screens only change while an app or game is open. They are normal 
 | Emulators that show the game on the monitor themselves | Duo Dock steps aside while they run. |
 
 With a 60 Hz monitor and the Duo's screens at 120 Hz, 3DS games can drop to about 54 fps and the sound stutters. Duo Dock prevents that by running the Duo's screens at 60 Hz meanwhile. If a game still stutters, turn off V-Sync in the emulator's graphics settings.
+
+## If a screen stays dark
+
+With some adapters the Duo compresses the picture for the monitor, using hardware its own top screen needs too. Then the monitor or the top screen can stay dark, for example after starting the Duo with the monitor connected. Duo Dock notices this and resets the screens. If that doesn't help, try these in the Troubleshooting tab, in this order:
+
+1. **Reconnect monitor** disconnects and connects it in software.
+2. **Reset screens** puts the Duo to sleep for a few seconds, starts the monitor at 1080p, and then returns to your resolution.
+3. **Restart display service** restarts Android without restarting the device. It closes all apps, so save your game first.
+
+The readings below the buttons show what is really sent: resolution, bits per pixel (bpp), the speed of the connection, and which of the Duo's screens are on. The Duo chooses the bits per pixel itself.
 
 ## Install
 
