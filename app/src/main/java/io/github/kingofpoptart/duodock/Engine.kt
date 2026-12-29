@@ -26,6 +26,8 @@ interface Device {
      * stuck like that.
      */
     fun sending(): Boolean
+    /** Gets a stuck monitor going again. The device's own screens go dark for a few seconds. */
+    fun revive()
     /** Asks Android to switch without reconnecting. Only used when [canReconnect] is false. */
     fun preferMode(s: Screen, m: Mode?)
     fun rotate(s: Screen, rotation: Int)
@@ -79,7 +81,7 @@ class Engine(private val device: Device, var config: Config = Config()) {
         const val TRIES = 2
         /** Right after connecting or waking up, the picture takes a moment. */
         const val SILENT_MS = 4000L
-        const val NO_PICTURE = "The Duo isn't sending a picture to the monitor, although it says it does. Restart the Duo."
+        const val NO_PICTURE = "The Duo isn't sending a picture to the monitor. Tap Auto fix to try again."
         /** What Retroid's own 60 Hz switch stores. */
         const val RATE_60 = "60.0,60.0"
     }
@@ -104,6 +106,8 @@ class Engine(private val device: Device, var config: Config = Config()) {
     private var ownReconnect = false
     private var tries = 0
     private var silentSince: Long? = null
+    /** Tried by itself only once until there is a picture again, because it turns the screens off. */
+    private var revived = false
     /** True while the device's own screens may have to change when another app opens. */
     var remapped = false
         private set
@@ -158,11 +162,27 @@ class Engine(private val device: Device, var config: Config = Config()) {
         val silent = m != null && settled && m.on && device.screens().any { !it.external && it.on } && !device.sending()
         if (!silent) {
             silentSince = null
-            if (error == NO_PICTURE) error = null
+            if (m != null && settled && device.sending()) {
+                revived = false
+                if (error == NO_PICTURE) error = null
+            }
             return
         }
         val from = silentSince ?: device.now.also { silentSince = it }
-        if (device.now - from >= SILENT_MS) error = NO_PICTURE
+        if (device.now - from < SILENT_MS) return
+        if (revived || pending != null || untouched(m!!.key)) error = NO_PICTURE else revive()
+    }
+
+    private fun revive() {
+        revived = true
+        silentSince = null
+        ownReconnect = true
+        settled = false
+        error = null
+        notes = listOf("The Duo wasn't sending a picture to the monitor, so Duo Dock reconnected it.")
+        publish()
+        device.clear()
+        device.revive()
     }
 
     /** With 120 Hz on the device and 60 on the monitor, 3DS games only reach 54 of 60 frames per second and stutter. */
@@ -281,6 +301,7 @@ class Engine(private val device: Device, var config: Config = Config()) {
 
     fun autoFix() = guard {
         val m = monitor() ?: return@guard
+        if (settled && !device.sending()) return@guard revive()
         // With 4K the bottom screen has to stay off.
         val woke = bottom()?.takeIf { it.on }?.let { b -> runCatching { device.wake(b) }.onFailure(device::log).getOrDefault(false) } ?: false
         edid = edid ?: device.edid()

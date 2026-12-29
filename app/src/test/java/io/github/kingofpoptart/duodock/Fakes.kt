@@ -110,6 +110,9 @@ class FakeDuo(override val canReconnect: Boolean = true, private val liveSwitch:
     /** The display driver is stuck: the monitor is listed but gets nothing. */
     var stuck = false
     override fun sending() = !stuck
+    var revives = 0
+    var reviveHelps = true
+    override fun revive() { revives++; now += 9000; if (reviveHelps) stuck = false; replug() }
     override fun reconnect(m: Mode?, bottomOff: Boolean) {
         check(canReconnect)
         reconnects++

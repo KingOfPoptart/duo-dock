@@ -167,21 +167,46 @@ class EngineTest {
         assertNoErrors(d, e)
     }
 
-    @Test fun saysWhenNothingReachesTheMonitor() {
+    @Test fun bringsAStuckMonitorBack() {
         val d = FakeDuo(output = fhd)
         val e = Engine(d)
         d.plug(desk); e.run(d, 3000)
-        d.stuck = true; e.run(d, 1400)
-        assertNull("may just be waking up", e.error)
-        e.run(d, 6000)
+        e.change("desk", tvAndTouch.copy(mode = fhd)); e.run(d, 700)
+        repeat(2) {
+            d.stuck = true; e.run(d, 1400)
+            assertEquals("may just be waking up", it, d.revives)
+            e.run(d, 9000); e.run(d, 4000)
+            assertEquals(it + 1, d.revives)
+            assertTrue(d.sending() && fhd.sameAs(d.currentMode))
+            assertEquals("settings stay", Panel.OTHER, e.config.profiles["desk"]!!.topPanel)
+            assertTrue(d.panels.isNotEmpty())
+        }
+        assertNoErrors(d, e)
+    }
+
+    @Test fun saysWhenAStuckMonitorDoesNotComeBack() {
+        val d = FakeDuo(output = fhd)
+        val e = Engine(d)
+        d.plug(desk); e.run(d, 3000)
+        d.reviveHelps = false; d.stuck = true; e.run(d, 60_000)
+        assertEquals("the screens don't keep going dark", 1, d.revives)
         assertEquals(Engine.NO_PICTURE, e.error)
+        d.reviveHelps = true; e.autoFix(); e.run(d, 6000)
+        assertEquals(2, d.revives)
+        assertNoErrors(d, e)
+    }
+
+    @Test fun resolutionWithoutAPictureIsNotOfferedToKeep() {
+        val d = FakeDuo(output = fhd)
+        val e = Engine(d)
+        d.plug(desk); e.run(d, 3000)
+        d.stuck = true
         e.change("desk", Profile(mode = m(1280, 720, 60)))
-        repeat(8) { e.run(d, 700); assertTrue("not offered to keep", stage(e) != "CONFIRM") }
-        e.run(d, 8000)
-        assertEquals(Engine.NO_PICTURE, e.error)
-        d.stuck = false; e.run(d, 700)
-        assertNull(e.error)
-        assertTrue("nothing was thrown", d.errors.isEmpty())
+        repeat(8) { e.run(d, 700); assertTrue(stage(e) != "CONFIRM") }
+        e.run(d, 15_000)
+        assertEquals(1, d.revives)
+        assertTrue("back on the format that worked", fhd.sameAs(d.currentMode))
+        assertTrue(d.sending())
     }
 
     @Test fun gameThatShowsItselfOnTheMonitorIsLeftAlone() {

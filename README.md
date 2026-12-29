@@ -8,7 +8,7 @@ Four presets, or choose the picture for each screen yourself. "Top" and "Touch" 
 
 ![Mirror, Both on monitor, Monitor + touch screen and Monitor only](docs/layouts.svg)
 
-- **Auto fix:** reads what the monitor asks for, compares it with what it is getting, and corrects sideways, stretched or low-resolution pictures. It also turns a dark bottom screen back on.
+- **Auto fix:** reads what the monitor asks for, compares it with what it is getting, and corrects sideways, stretched or low-resolution pictures. It also turns a dark bottom screen back on. If the Duo sends no picture at all, it reconnects the monitor, which makes the Duo's screens go dark for about 10 seconds. Duo Dock also does that by itself, once.
 - **What to show where:** the monitor shows the top screen, the bottom screen or both (side by side, stacked, or one in the corner). Each Duo screen can show its own picture, the other screen's picture or nothing. For a 3DS game that can be the top screen on the monitor, the touch screen on the Duo's upper screen, and the lower screen blank. Touch follows the picture.
 - **3DS bottom screen:** Azahar and other Citra-based emulators move it to the monitor when one is connected. Duo Dock brings it back to the Duo.
 - **Sound** on the monitor or on the Duo's speakers or headphones.

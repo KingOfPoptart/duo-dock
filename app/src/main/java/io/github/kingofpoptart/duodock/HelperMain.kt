@@ -127,6 +127,26 @@ object HelperMain {
 
         override fun sending() = runCatching { File(port, "enabled").readText().trim() != "disabled" }.getOrDefault(true)
 
+        /**
+         * The driver gives the display hardware to the built-in screens first, and what is left does not always suit the
+         * monitor. Connecting it while they are asleep lets it choose first.
+         */
+        override fun revive() {
+            try {
+                plug(false)
+                waitFor { !monitorOn(it) }
+                SystemClock.sleep(1000)
+                sh("input", "keyevent", "KEYCODE_SLEEP")
+                SystemClock.sleep(3000)
+                plug(true)
+                SystemClock.sleep(4000)
+            } finally {
+                plug(true)
+                sh("input", "keyevent", "KEYCODE_WAKEUP")
+            }
+            waitFor(::monitorOn)
+        }
+
         private fun waitFor(what: (List<Screen>) -> Boolean): Boolean {
             repeat(40) { if (what(screens())) return true; SystemClock.sleep(200) }
             return false
