@@ -21,6 +21,11 @@ interface Device {
     fun firmwareMode(): Mode?
     /** Reconnects the monitor with this format, null for adaptive. Returns once it is back. Without one, only stores the format. */
     fun reconnect(m: Mode?, bottomOff: Boolean)
+    /**
+     * False when nothing reaches the monitor although Android lists it with a resolution. The Duo's display driver can get
+     * stuck like that.
+     */
+    fun sending(): Boolean
     /** Asks Android to switch without reconnecting. Only used when [canReconnect] is false. */
     fun preferMode(s: Screen, m: Mode?)
     fun rotate(s: Screen, rotation: Int)
@@ -72,6 +77,9 @@ class Engine(private val device: Device, var config: Config = Config()) {
         val LID_CHECKS = listOf(SETTLE_MS, 6000L)
         /** The link sometimes comes up with another format than the one asked for. */
         const val TRIES = 2
+        /** Right after connecting or waking up, the picture takes a moment. */
+        const val SILENT_MS = 4000L
+        const val NO_PICTURE = "The Duo isn't sending a picture to the monitor, although it says it does. Restart the Duo."
         /** What Retroid's own 60 Hz switch stores. */
         const val RATE_60 = "60.0,60.0"
     }
@@ -95,6 +103,7 @@ class Engine(private val device: Device, var config: Config = Config()) {
     /** The next connection is one this engine made, so stored settings are not applied a second time. */
     private var ownReconnect = false
     private var tries = 0
+    private var silentSince: Long? = null
     /** True while the device's own screens may have to change when another app opens. */
     var remapped = false
         private set
@@ -138,10 +147,22 @@ class Engine(private val device: Device, var config: Config = Config()) {
         if (m == null && ownReconnect && device.now - since >= LOST_MS) { ownReconnect = false; undo() }
         pending?.let { if (device.now >= it.at) if (it.stage == Stage.SWITCHING) verify(it, monitor()) else undo() }
         if (settled) draw()
+        watchOutput(monitor())
         if (!ownReconnect) notify(monitor())
         if (!ownReconnect && (m == null || settled)) matchRate(m)
         device.routeAudio(if (m == null || untouched(m.key)) Audio.AUTO else profile(m.key).audio)
         publish()
+    }
+
+    private fun watchOutput(m: Screen?) {
+        val silent = m != null && settled && m.on && device.screens().any { !it.external && it.on } && !device.sending()
+        if (!silent) {
+            silentSince = null
+            if (error == NO_PICTURE) error = null
+            return
+        }
+        val from = silentSince ?: device.now.also { silentSince = it }
+        if (device.now - from >= SILENT_MS) error = NO_PICTURE
     }
 
     /** With 120 Hz on the device and 60 on the monitor, 3DS games only reach 54 of 60 frames per second and stutter. */
@@ -186,7 +207,9 @@ class Engine(private val device: Device, var config: Config = Config()) {
         if (!own) tries = 0
         if (untouched(m.key) || !own && !config.autoApply) return
         val p = profile(m.key)
-        if (tries < TRIES && p.mode != null && !p.mode.sameAs(m.mode) && device.canReconnect) {
+        // Reconnecting again and again for a format that is not offered can leave the display driver stuck.
+        val hopeless = tries > 0 && p.mode != null && m.modes.none(p.mode::sameAs)
+        if (tries < TRIES && !hopeless && p.mode != null && !p.mode.sameAs(m.mode) && device.canReconnect) {
             switch(m, p.mode)
             return
         }
@@ -213,13 +236,13 @@ class Engine(private val device: Device, var config: Config = Config()) {
             store(p.key, profile(p.key).copy(mode = got))
             notes = notes + "This connection can't do ${Math.round(wanted!!.hz)} Hz at this resolution, so it runs at ${Math.round(got!!.hz)} Hz."
         }
-        if (wanted == null || slower || wanted.sameAs(got)) {
+        if ((wanted == null || slower || wanted.sameAs(got)) && device.sending()) {
             p.stage = Stage.CONFIRM
             p.at = device.now + CONFIRM_MS
         } else {
             undo()
             // With 4K the Duo's display driver can refuse too, whatever the hub and monitor support.
-            error = "Couldn't switch to ${wanted.width} × ${wanted.height} at ${Math.round(wanted.hz)} Hz. " +
+            if (wanted != null) error = "Couldn't switch to ${wanted.width} × ${wanted.height} at ${Math.round(wanted.hz)} Hz. " +
                 "The Duo, the hub, the cable or the monitor doesn't support it."
         }
     }

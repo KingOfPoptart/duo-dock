@@ -131,7 +131,7 @@ class EngineTest {
         val e = Engine(d, Config(true, mapOf("desk" to Profile(mode = m(2560, 1440, 60)))))
         d.plug(desk)
         e.run(d, 30_000)
-        assertEquals(2, d.reconnects)
+        assertEquals(1, d.reconnects)
         assertFills(d)
     }
 
@@ -150,6 +150,38 @@ class EngineTest {
         d.replug(); e.run(d, 10_000)
         assertTrue(m(1920, 1080, 120).sameAs(d.currentMode))
         assertNoErrors(d, e)
+    }
+
+    @Test fun formatTheDuoDoesNotOfferIsTriedOnlyOnce() {
+        val d = FakeDuo(output = fhd)
+        val e = Engine(d)
+        d.plug(desk.copy(wide = emptyList())); e.run(d, 3000)
+        val before = d.reconnects
+        e.change("desk", Profile(mode = uhd30)); e.run(d, 30_000)
+        assertEquals("there and back", 2, d.reconnects - before)
+        assertTrue(fhd.sameAs(d.currentMode))
+        assertTrue(d.bottomOn)
+        assertTrue(e.error!!.startsWith("Couldn't switch to 3840"))
+        e.change("desk", Profile(mode = m(1280, 720, 60))); e.run(d, 4000); e.confirm()
+        assertTrue("other formats still work", m(1280, 720, 60).sameAs(d.currentMode))
+        assertNoErrors(d, e)
+    }
+
+    @Test fun saysWhenNothingReachesTheMonitor() {
+        val d = FakeDuo(output = fhd)
+        val e = Engine(d)
+        d.plug(desk); e.run(d, 3000)
+        d.stuck = true; e.run(d, 1400)
+        assertNull("may just be waking up", e.error)
+        e.run(d, 6000)
+        assertEquals(Engine.NO_PICTURE, e.error)
+        e.change("desk", Profile(mode = m(1280, 720, 60)))
+        repeat(8) { e.run(d, 700); assertTrue("not offered to keep", stage(e) != "CONFIRM") }
+        e.run(d, 8000)
+        assertEquals(Engine.NO_PICTURE, e.error)
+        d.stuck = false; e.run(d, 700)
+        assertNull(e.error)
+        assertTrue("nothing was thrown", d.errors.isEmpty())
     }
 
     @Test fun gameThatShowsItselfOnTheMonitorIsLeftAlone() {

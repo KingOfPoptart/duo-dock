@@ -107,6 +107,9 @@ class FakeDuo(override val canReconnect: Boolean = true, private val liveSwitch:
 
     override fun edid() = monitor?.edid?.let(Edid::parse)
     override fun firmwareMode() = output
+    /** The display driver is stuck: the monitor is listed but gets nothing. */
+    var stuck = false
+    override fun sending() = !stuck
     override fun reconnect(m: Mode?, bottomOff: Boolean) {
         check(canReconnect)
         reconnects++

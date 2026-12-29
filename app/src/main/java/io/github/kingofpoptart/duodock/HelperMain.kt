@@ -125,6 +125,8 @@ object HelperMain {
             if (canReconnect && File(port, "status").readText().trim() == "disconnected") plug(true)
         }
 
+        override fun sending() = runCatching { File(port, "enabled").readText().trim() != "disabled" }.getOrDefault(true)
+
         private fun waitFor(what: (List<Screen>) -> Boolean): Boolean {
             repeat(40) { if (what(screens())) return true; SystemClock.sleep(200) }
             return false
@@ -167,7 +169,7 @@ object HelperMain {
         }
 
         private fun cycle(between: () -> Unit) {
-            try { plug(false); between(); SystemClock.sleep(500) } finally { plug(true) }
+            try { plug(false); between(); SystemClock.sleep(1000) } finally { plug(true) }
             waitFor(::monitorOn)
         }
 
