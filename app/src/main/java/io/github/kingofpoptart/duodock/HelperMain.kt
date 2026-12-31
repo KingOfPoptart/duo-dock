@@ -149,9 +149,10 @@ object HelperMain {
         private fun bottomOffWithMonitor(on: Boolean) = Hidden.setProp("persist.sys.dp_secondary_off", if (on) "1" else "0")
         private fun plug(on: Boolean) = File(port, "status").writeText(if (on) "detect" else "off")
 
-        /** A helper that was stopped in the middle of [reconnect] leaves the port off. */
+        /** A helper that was stopped in the middle of [reconnect] leaves the port off, and one in [relight] the top screen. */
         fun recoverPort() {
             if (canReconnect && File(port, "status").readText().trim() == "disconnected") plug(true)
+            if (canReconnect && !panelsLit()) trying("cmd display power-reset 0")
         }
 
         override fun sending() = runCatching { File(port, "enabled").readText().trim() != "disabled" }.getOrDefault(true)
@@ -183,6 +184,43 @@ object HelperMain {
                     "needs ${"%.1f".format(java.util.Locale.ROOT, l.clockKhz * l.bpp / 1e6)}",
                 "Duo screens: top ${read("$card-DSI-1/dpms")}, bottom ${read("$card-DSI-2/dpms")}",
             ).joinToString("\n")
+        }
+
+        /**
+         * The driver compresses the picture of a monitor that was just plugged in, with hardware that only the top screen
+         * can free. The second connection is uncompressed and works next to the top screen.
+         */
+        override fun relight(m: Mode?): Boolean {
+            val card = port!!.name.substringBefore('-')
+            val top = File(port!!.parentFile, "$card-DSI-1/dpms")
+            fun until(ms: Long, what: () -> Boolean): Boolean {
+                val end = now + ms
+                while (now < end) { if (what()) return true; SystemClock.sleep(50) }
+                return what()
+            }
+            fun connect(f: Mode?): Boolean {
+                plug(false)
+                until(3000) { !File(port, "enabled").readText().startsWith("enabled") && !monitorOn(screens()) }
+                SystemClock.sleep(400)
+                fixFormat(f)
+                plug(true)
+                val on = until(4000) { File(port, "enabled").readText().startsWith("enabled") && monitorOn(screens()) }
+                SystemClock.sleep(800)
+                return on
+            }
+            try {
+                plug(false)
+                startFirmwareApp()
+                trying("cmd display power-off 0")
+                if (!until(2000) { top.readText().trim() == "Off" }) return false
+                bottomOffWithMonitor(false)
+                connect(Engine.SAFE)
+                if (!connect(m)) return false
+            } finally {
+                plug(true)
+                trying("cmd display power-reset 0")
+            }
+            return until(3000) { top.readText().trim() == "On" && sending() }
         }
 
         /** The format matters, see [Engine.SAFE], and so does connecting while the built-in screens hold no hardware. */

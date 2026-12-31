@@ -28,6 +28,11 @@ interface Device {
     fun sending(): Boolean
     /** False when a built-in screen that Android considers on is switched off in the display driver. */
     fun panelsLit(): Boolean
+    /**
+     * The quick way to get a stuck monitor going with this format: only the top screen goes dark, for a few seconds. False
+     * when it didn't help.
+     */
+    fun relight(m: Mode?): Boolean
     /** Gets stuck screens going again. All of them go dark for a few seconds, and the monitor comes back with [Engine.SAFE]. */
     fun revive()
     /**
@@ -90,6 +95,8 @@ class Engine(private val device: Device, var config: Config = Config()) {
         const val TRIES = 2
         /** Right after connecting or waking up, the picture takes a moment. */
         const val SILENT_MS = 4000L
+        /** Android is quicker with a monitor that was just plugged in, and there it is usually the driver that is stuck. */
+        const val SILENT_NEW_MS = 2000L
         const val NO_PICTURE = "The Duo isn't sending a picture to the monitor. Tap Auto fix to try again."
         const val DARK = "One of the Duo's screens didn't turn on. Try Restart display service in the Troubleshooting tab."
         /**
@@ -99,6 +106,9 @@ class Engine(private val device: Device, var config: Config = Config()) {
         val SAFE = Mode(1920, 1080, 60f)
         /** Getting stuck again this soon after a repair is no coincidence. */
         const val AGAIN_MS = 60_000L
+        /** With a loose cable, the screens shouldn't keep going dark. */
+        const val MANY = 6
+        const val MANY_MS = 180_000L
         /** What Retroid's own 60 Hz switch stores. */
         const val RATE_60 = "60.0,60.0"
     }
@@ -123,12 +133,15 @@ class Engine(private val device: Device, var config: Config = Config()) {
     private var ownReconnect = false
     private var tries = 0
     private var silentSince: Long? = null
+    /** This connection already showed something. */
+    private var pictured = false
     /** Tried by itself only once until there is a picture again, because it turns the screens off. */
     private var revived = false
     private class Again(val mode: Mode?, val failed: Boolean)
     /** What to go back to once the monitor works again. */
     private var afterRevive: Again? = null
     private var revivedAt = -AGAIN_MS
+    private var repairs = emptyList<Long>()
     /** Only once, in case the app is down for another reason. */
     private var appChecked = false
     /** True while the device's own screens may have to change when another app opens. */
@@ -149,12 +162,15 @@ class Engine(private val device: Device, var config: Config = Config()) {
     fun tick() = guard {
         val m = monitor()
         if (m?.id != monitorId) {
+            // The driver gets stuck again with every plug. That says nothing about the format.
+            if (m == null && (!ownReconnect || since >= revivedAt)) revivedAt = -AGAIN_MS
             device.clear()
             remapped = false
             undocked = m == null
             monitorId = m?.id
             since = device.now
             settled = false
+            pictured = false
             lidChecks = 0
             edid = null
             if (!ownReconnect) { notes = emptyList(); error = null }
@@ -187,6 +203,7 @@ class Engine(private val device: Device, var config: Config = Config()) {
         if (!dark && (m == null || !m.on || device.sending())) {
             silentSince = null
             if (m == null || m.on) {
+                pictured = m != null
                 revived = false
                 if (error == NO_PICTURE || error == DARK) error = null
             }
@@ -194,11 +211,13 @@ class Engine(private val device: Device, var config: Config = Config()) {
             return
         }
         val from = silentSince ?: device.now.also { silentSince = it }
-        if (device.now - from < SILENT_MS) return
+        val new = !dark && !pictured
+        if (if (new) device.now - since < SILENT_NEW_MS else device.now - from < SILENT_MS) return
         val handsOff = if (m == null) config.stock else pending != null || untouched(m.key)
-        if (revived || handsOff || !device.canReconnect) error = if (dark) DARK else NO_PICTURE
-        else revive(if (dark) "One of the Duo's screens didn't turn on, so Duo Dock reset the screens."
-            else "The Duo wasn't sending a picture to the monitor, so Duo Dock reconnected it.")
+        val many = repairs.size == MANY && device.now - repairs.first() < MANY_MS
+        if (revived || many || handsOff || !device.canReconnect) error = if (dark) DARK else NO_PICTURE
+        else if (dark) revive("One of the Duo's screens didn't turn on, so Duo Dock reset the screens.")
+        else revive("The Duo wasn't sending a picture to the monitor, so Duo Dock reconnected it.", quick = true)
     }
 
     private fun checkFirmwareApp(m: Screen) {
@@ -209,7 +228,7 @@ class Engine(private val device: Device, var config: Config = Config()) {
         again(m)
     }
 
-    private fun revive(note: String) {
+    private fun revive(note: String, quick: Boolean = false) {
         revived = true
         silentSince = null
         ownReconnect = monitor() != null
@@ -217,10 +236,15 @@ class Engine(private val device: Device, var config: Config = Config()) {
         error = null
         notes = listOf(note)
         val m = monitor()
-        if (m != null) afterRevive = Again(profile(m.key).mode ?: device.firmwareMode(), device.now - revivedAt < AGAIN_MS)
+        val mode = m?.let { profile(it.key).mode } ?: device.firmwareMode()
+        repairs = repairs.takeLast(MANY - 1) + device.now
+        val failed = device.now - revivedAt < AGAIN_MS
         publish()
         device.clear()
-        device.revive()
+        if (!quick || m == null || failed || AutoFix.needsBottomOff(mode) || !device.relight(mode)) {
+            if (m != null) afterRevive = Again(mode, failed)
+            device.revive()
+        }
         revivedAt = device.now
     }
 

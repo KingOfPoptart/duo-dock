@@ -8,7 +8,7 @@ Four presets, or choose the picture for each screen yourself. "Top" and "Touch" 
 
 ![Mirror, Both on monitor, Monitor + touch screen and Monitor only](docs/layouts.svg)
 
-- **Auto fix:** reads what the monitor asks for, compares it with what it is getting, and corrects sideways, stretched or low-resolution pictures. It also turns a dark bottom screen back on. If the monitor gets no picture at all, or one of the Duo's screens doesn't turn on, it resets all screens, which takes about 15 seconds. Duo Dock also does that by itself.
+- **Auto fix:** reads what the monitor asks for, compares it with what it is getting, and corrects sideways, stretched or low-resolution pictures. It also turns a dark bottom screen back on. If the monitor gets no picture at all, or one of the Duo's screens doesn't turn on, it resets all screens, which takes about 15 seconds. Duo Dock also repairs that by itself, usually in a quicker way.
 - **What to show where:** the monitor shows the top screen, the bottom screen or both (side by side, stacked, or one in the corner). Each Duo screen can show its own picture, the other screen's picture or nothing. For a 3DS game that can be the top screen on the monitor, the touch screen on the Duo's upper screen, and the lower screen blank. Touch follows the picture.
 - **3DS bottom screen:** Azahar and other Citra-based emulators move it to the monitor when one is connected. Duo Dock brings it back to the Duo.
 - **Sound** on the monitor or on the Duo's speakers or headphones.
@@ -49,7 +49,7 @@ With a 60 Hz monitor and the Duo's screens at 120 Hz, 3DS games can drop to abou
 
 ## If a screen stays dark
 
-With some adapters the Duo compresses the picture for the monitor, using hardware its own top screen needs too. Then the monitor or the top screen can stay dark, for example after starting the Duo with the monitor connected. Duo Dock notices this and resets the screens. If that doesn't help, try these in the Troubleshooting tab, in this order:
+With some adapters the Duo compresses the picture for the monitor, using hardware its own top screen needs too. Then the monitor or the top screen can stay dark, with some adapters every time you plug it in. Duo Dock notices this and connects the monitor again. The Duo's top screen goes dark for about 4 seconds meanwhile, because only it can free that hardware. If that isn't enough, Duo Dock resets all screens. If that doesn't help, try these in the Troubleshooting tab, in this order:
 
 1. **Reconnect monitor** disconnects and connects it in software.
 2. **Reset screens** puts the Duo to sleep for a few seconds, starts the monitor at 1080p, and then returns to your resolution.

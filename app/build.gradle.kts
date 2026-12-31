@@ -7,7 +7,7 @@ plugins {
 }
 
 // The release workflow passes the version from the git tag.
-val appVersion = (findProperty("appVersion") as String?) ?: "0.1.2"
+val appVersion = (findProperty("appVersion") as String?) ?: "0.1.3"
 val (vMajor, vMinor, vPatch) = appVersion.split(".").map { it.toInt() }
 
 android {

@@ -184,6 +184,51 @@ class EngineTest {
         assertNoErrors(d, e)
     }
 
+    @Test fun everyPlugGetsTheDriverStuck() {
+        val d = FakeDuo(output = m(1280, 720, 60))
+        d.relightHelps = true
+        val e = Engine(d, Config(profiles = mapOf("desk" to Profile(mode = m(1280, 720, 60)))))
+        var start: Long
+        repeat(5) {
+            d.stuck = true; d.plug(desk); start = d.now
+            while (d.stuck && d.now - start < 30_000) e.run(d, 100)
+            assertTrue("quick: ${d.now - start}", d.now - start < 5000 + 4500)
+            e.run(d, 8000)
+            assertEquals(it + 1, d.relights)
+            assertEquals("the format isn't blamed", m(1280, 720, 60), e.config.profiles["desk"]!!.mode)
+            assertTrue(m(1280, 720, 60).sameAs(d.currentMode))
+            assertNoErrors(d, e)
+            d.unplug(); e.run(d, 4000)
+        }
+        assertEquals("the other screens stay on", 0, d.revives)
+        assertEquals("connects only once", 0, d.reconnects)
+    }
+
+    @Test fun looseCableDoesNotKeepTheScreensDark() {
+        val d = FakeDuo(output = fhd)
+        d.relightHelps = true
+        val e = Engine(d, Config(profiles = mapOf("desk" to Profile(mode = fhd))))
+        repeat(12) { d.stuck = true; d.plug(desk); e.run(d, 9000); d.unplug(); e.run(d, 1000) }
+        assertEquals(Engine.MANY, d.relights + d.revives)
+        assertTrue(fhd.sameAs(e.config.profiles["desk"]!!.mode))
+        e.run(d, Engine.MANY_MS)
+        d.plug(desk); e.run(d, 9000)
+        assertEquals("works again later", Engine.MANY + 1, d.relights)
+        assertNoErrors(d, e)
+    }
+
+    @Test fun slowPictureAfterWakingUpIsNoReasonToReconnect() {
+        val d = FakeDuo(output = fhd)
+        d.relightHelps = true
+        val e = Engine(d)
+        d.plug(desk); e.run(d, 20_000)
+        d.stuck = true; e.run(d, 3000); d.stuck = false; e.run(d, 3000)
+        assertEquals(0, d.relights)
+        d.stuck = true; e.run(d, 10_000)
+        assertEquals(1, d.relights)
+        assertNoErrors(d, e)
+    }
+
     @Test fun saysWhenAStuckMonitorDoesNotComeBack() {
         val d = FakeDuo(output = fhd)
         val e = Engine(d)
@@ -221,7 +266,7 @@ class EngineTest {
             d.plug(desk); e.run(d, 3000)
             if (chosen != null) { e.change("desk", Profile(mode = chosen)); e.run(d, 4000); e.confirm() }
             val before = d.currentMode!!
-            d.stuck = true; e.run(d, 20_000)
+            d.stuck = true; e.run(d, 30_000)
             assertEquals(1, d.revives)
             assertTrue(d.sending() && before.sameAs(d.currentMode))
             assertEquals(chosen, e.config.profiles["desk"]?.mode)

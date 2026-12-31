@@ -113,6 +113,15 @@ class FakeDuo(override val canReconnect: Boolean = true, private val liveSwitch:
     override fun sending() = !stuck
     var revives = 0
     var reviveHelps = true
+    var relights = 0
+    /** Off by default, so that tests get to the full reset. */
+    var relightHelps = false
+    override fun relight(m: Mode?): Boolean {
+        relights++; now += 5000
+        if (!relightHelps) return false
+        stuck = false; output = m; replug()
+        return true
+    }
     /** The driver left a built-in screen off. */
     var panelDark = false
     override fun panelsLit() = !panelDark
