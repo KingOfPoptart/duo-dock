@@ -19,10 +19,12 @@ import kotlin.system.exitProcess
  */
 object HelperMain {
     const val TAG = "DuoDock"
+    private const val APP = "io.github.kingofpoptart.duodock"
     private const val LID = "lid_behavior"
     private val RATES = listOf("peak_refresh_rate", "min_refresh_rate")
     private const val TICK_MS = 700L
     private const val FAST_TICK_MS = 250L
+    private const val STOPPED_CHECK_MS = 5000L
 
     private lateinit var handler: Handler
     private lateinit var apk: File
@@ -61,8 +63,23 @@ object HelperMain {
         if (!apk.exists()) stop()
         val p = ping.lastModified()
         if (p != lastPing) { lastPing = p; attach() }
+        keepStartable()
         engine.tick()
         handler.postDelayed(::tick, if (engine.remapped) FAST_TICK_MS else TICK_MS)
+    }
+
+    private var nextStoppedCheck = 0L
+    /**
+     * Retroid's launcher force-stops an app that is swiped away. Android then no longer tells it about a restart or an
+     * update, so it wouldn't start until someone opens it.
+     */
+    private fun keepStartable() {
+        val now = SystemClock.elapsedRealtime()
+        if (now < nextStoppedCheck || !engine.config.autoApply) return
+        nextStoppedCheck = try {
+            if (Hidden.unstop(APP)) Log.i(TAG, "the app was force-stopped, made it startable again")
+            now + STOPPED_CHECK_MS
+        } catch (e: Exception) { Log.e(TAG, "could not check whether the app is stopped", e); Long.MAX_VALUE }
     }
 
     /** Android restarted without the device, so this process has lost its connections to it. */
@@ -107,7 +124,6 @@ object HelperMain {
 
     private object AndroidDevice : Device {
         private const val DP = "persist.vendor.dp"
-        private const val APP = "io.github.kingofpoptart.duodock"
         private val MONITOR_OUTPUTS = listOf(AudioDeviceInfo.TYPE_HDMI)
         private val HEADPHONES = listOf(
             AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,

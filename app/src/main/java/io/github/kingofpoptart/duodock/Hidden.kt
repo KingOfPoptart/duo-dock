@@ -174,6 +174,14 @@ object Hidden {
         return (call(am, "getProcessesInErrorState") as List<*>?).orEmpty().any { field(it!!, "processName") == process }
     }
 
+    /** Lets a force-stopped app receive broadcasts again, without starting it. Returns true if it was stopped. */
+    fun unstop(app: String): Boolean {
+        val pm = static("android.app.ActivityThread", "getPackageManager")!!
+        if (call(pm, "isPackageStoppedForUser", app, 0) != true) return false
+        call(pm, "setPackageStoppedState", app, false, 0)
+        return true
+    }
+
     // --- Provider call without an application context ---
 
     /** Starts the app behind a provider. */
